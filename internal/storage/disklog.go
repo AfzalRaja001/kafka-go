@@ -9,8 +9,8 @@ import (
 )
 
 // DiskLog is the real, on-disk Log implementation: one *Partition per
-// (topic, partition) pair, each in its own subdirectory under dir, matching
-// the directory layout kafka-from-scratch.md Part 3 describes.
+// (topic, partition) pair, each in its own "<topic>-<partition>"
+// subdirectory under dir, the same layout real Kafka uses.
 type DiskLog struct {
 	mu                 sync.RWMutex
 	dir                string
@@ -143,8 +143,7 @@ func (d *DiskLog) DeletePartition(topic string, partition int32) error {
 // straight to Partition.ReadBatch, which does this in one pass - this used
 // to be a loop here calling Partition.Read once per blob, but that repeated
 // a sparse-index lookup and rescan for every single blob, making a full
-// read O(n * indexEvery) instead of O(n). See ReadBatch's own doc comment
-// and docs/decisions.md for the fix.
+// read O(n * indexEvery) instead of O(n). See ReadBatch's own doc comment.
 func (d *DiskLog) Read(topic string, partition int32, offset int64, maxBytes int32) ([]byte, error) {
 	p, ok := d.getPartition(topic, partition)
 	if !ok {
@@ -207,14 +206,6 @@ func (d *DiskLog) Sync(topic string, partition int32) error {
 		return nil
 	}
 	return p.Sync()
-}
-
-func (d *DiskLog) Size(topic string, partition int32) (int64, error) {
-	p, ok := d.getPartition(topic, partition)
-	if !ok {
-		return 0, fmt.Errorf("unknown topic-partition %s-%d", topic, partition)
-	}
-	return p.Size(), nil
 }
 
 func (d *DiskLog) Close() error {

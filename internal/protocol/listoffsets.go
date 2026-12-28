@@ -126,7 +126,7 @@ func HandleListOffsets(correlationID int32, requestBody []byte, log storage.Log)
 
 // resolveOffset maps a requested timestamp to a real offset. Only the two
 // sentinel values are implemented - resolving an arbitrary timestamp would
-// mean searching the time index Track B built in Phase 2, which isn't wired
+// mean searching the time index (storage.Timeindex), which isn't wired
 // through the Log interface yet. That's a deliberate v0 scope boundary, not
 // an oversight: real Kafka clients almost always ask for one of the two
 // sentinels (seek_to_beginning/seek_to_end), so this unblocks the common

@@ -164,8 +164,8 @@ func TestDecodeOffsetFetchRequest_NullTopicsMeansAllTopics(t *testing.T) {
 // point of this whole change: a null topics array answers with every
 // topic-partition this group has committed, not just what an admin client
 // happened to name - the thing kafka-python's
-// KafkaAdminClient.list_group_offsets() actually sends (see the OffsetStore
-// design entry in docs/decisions.md for why v0 alone couldn't answer this).
+// KafkaAdminClient.list_group_offsets() actually sends, and something v0,
+// which has no null topics array, couldn't express.
 func TestHandleOffsetFetch_NullTopicsReturnsEverythingCommitted(t *testing.T) {
 	store := group.NewInMemoryOffsetStore()
 	store.Commit("my-group", "orders", 0, 42, "checkpoint-a")

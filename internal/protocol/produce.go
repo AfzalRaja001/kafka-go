@@ -81,10 +81,10 @@ func DecodeProduceRequest(buf []byte) (ProduceRequest, error) {
 // sequence broker-wide. The frozen Log interface has no hook for doing
 // this atomically per partition, and extending it was a bigger call than
 // this step needed - so for now every Produce call, across every topic and
-// partition, goes through one lock. That's a real throughput ceiling (see
-// docs/decisions.md) worth replacing with a per-partition lock later, but
-// it keeps the interface boundary untouched and is straightforward to
-// swap out in one place when it matters.
+// partition, goes through one lock. That's a real throughput ceiling worth
+// replacing with a per-partition lock later, but it keeps the interface
+// boundary untouched and is straightforward to swap out in one place when
+// it matters.
 var produceMu sync.Mutex
 
 // HandleProduce builds a Produce v3 response body, appending each

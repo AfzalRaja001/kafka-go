@@ -120,7 +120,7 @@ func HandleOffsetFetch(correlationID int32, requestBody []byte, store group.Offs
 // loop above doesn't need to know which of the two cases it's in. Sorted by
 // topic then partition for a deterministic response - FetchAll itself makes
 // no ordering promise, since OffsetStore doesn't know or care about Kafka's
-// wire shape (see the FetchAll design entry in docs/decisions.md).
+// wire shape.
 func allCommittedTopics(committed []group.GroupOffset) []OffsetFetchTopicRequest {
 	byTopic := make(map[string][]int32)
 	for _, c := range committed {

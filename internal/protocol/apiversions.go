@@ -19,12 +19,7 @@ const (
 )
 
 // apiKeyNames maps every api_key this broker implements to a readable name,
-// used to label Prometheus metrics per API. Unknown values fall back to a
-// fixed string rather than formatting the raw number in - api_key is
-// client-controlled input, and echoing an arbitrary number into a metric
-// label would let garbage input create unlimited distinct label
-// combinations (a cardinality explosion), which real Prometheus deployments
-// have been taken down by.
+// so a log line can say "Produce" instead of "api_key 0".
 var apiKeyNames = map[int16]string{
 	ApiKeyProduce:         "Produce",
 	ApiKeyFetch:           "Fetch",

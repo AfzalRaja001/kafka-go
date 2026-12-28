@@ -19,9 +19,8 @@ type commitRecord struct {
 
 // encodeCommit serializes one commit as a single length-prefixed record.
 // This is deliberately not a real Kafka record batch: nothing outside this
-// broker ever Fetches __consumer_offsets over the wire (see
-// docs/decisions.md), so there's no reason to pay for a CRC and a batch
-// header nobody parses. What the length prefix buys instead is the thing
+// broker ever Fetches __consumer_offsets over the wire, so there's no
+// reason to pay for a CRC and a batch header nobody parses. What the length prefix buys instead is the thing
 // replay actually needs: storage.Log.Read concatenates raw batch bytes with
 // no boundaries of its own, so each record has to say its own length to let
 // a concatenated blob of many records be walked back into individual ones.

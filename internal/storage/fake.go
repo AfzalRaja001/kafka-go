@@ -7,7 +7,7 @@ import (
 )
 
 // FakeLog is an in-memory Log used to test protocol handlers without a real
-// storage engine behind them. It satisfies Log implicitly - see Lesson 7.
+// storage engine behind them.
 type FakeLog struct {
 	mu      sync.RWMutex
 	batches map[logKey][]fakeBatch
@@ -249,21 +249,4 @@ func (f *FakeLog) SyncCallCount(topic string, partition int32) int {
 	defer f.mu.RUnlock()
 
 	return f.syncCalls[logKey{topic, partition}]
-}
-
-func (f *FakeLog) Size(topic string, partition int32) (int64, error) {
-	f.mu.RLock()
-	defer f.mu.RUnlock()
-
-	key := logKey{topic, partition}
-	entries, ok := f.batches[key]
-	if !ok {
-		return 0, fmt.Errorf("unknown topic-partition %s-%d", topic, partition)
-	}
-
-	var total int64
-	for _, b := range entries {
-		total += int64(len(b.data))
-	}
-	return total, nil
 }

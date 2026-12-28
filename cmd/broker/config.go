@@ -20,12 +20,11 @@ const (
 // brokerConfigFromEnv builds the single protocol.Broker this process
 // advertises in Metadata and FindCoordinator responses, reading overrides
 // from environment variables via getenv (os.Getenv in main, a fake in
-// tests - the same dependency-injection shape collectMetrics and
-// applyRetention already use for testability).
+// tests, so no test touches real process environment variables).
 //
-// This is the fix for docs/plan.md gap 5: main.go used to hardcode
-// {NodeID: 1, Host: "localhost", Port: 9092} into every response, which
-// works only when the client runs on the same machine as the broker. Real
+// main.go used to hardcode {NodeID: 1, Host: "localhost", Port: 9092} into
+// every response, which works only when the client runs on the same machine
+// as the broker. Real
 // Kafka calls this split "listeners" (what the socket binds to) vs.
 // "advertised.listeners" (what clients are told to connect back to) -
 // listenAddr already binds every interface (":9092" in Go binds 0.0.0.0
