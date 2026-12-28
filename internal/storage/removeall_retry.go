@@ -7,8 +7,8 @@ import "time"
 // a file that lived in that directory, because NTFS hasn't finished
 // releasing the just-closed handle's directory entry yet - live testing
 // against a real broker reproduced this on roughly 2 of every 3
-// DeletePartition calls. It's the same class of OS quirk documented for
-// Segment.Truncate in docs/issues.md. Linux (where real Kafka runs) doesn't
+// DeletePartition calls. It's the same class of OS quirk Segment.Recover
+// works around when it truncates. Linux (where real Kafka runs) doesn't
 // have this race, so the retry loop costs nothing extra there - remove
 // always succeeds on the first attempt.
 //

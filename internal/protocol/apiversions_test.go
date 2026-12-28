@@ -79,13 +79,8 @@ func TestApiKeyName_KnownKeysGetReadableNames(t *testing.T) {
 	}
 }
 
-// TestApiKeyName_UnknownKeyDoesNotEchoRawInput pins down why unknown api_key
-// values get a fixed fallback string rather than being formatted into the
-// name directly: api_key is attacker/client-controlled, and using it
-// unbounded as a Prometheus label value would let garbage input create
-// unlimited distinct label combinations (a cardinality explosion). The
-// fallback must not contain the raw number.
-func TestApiKeyName_UnknownKeyDoesNotEchoRawInput(t *testing.T) {
+// An api_key this broker doesn't implement gets one fixed name.
+func TestApiKeyName_UnknownKeyGetsAFixedName(t *testing.T) {
 	got := ApiKeyName(9999)
 	if got != "Unknown" {
 		t.Errorf("ApiKeyName(9999) = %q, want %q", got, "Unknown")

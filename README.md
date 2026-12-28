@@ -24,11 +24,10 @@ before pointing anything important at it.
 - **Durable storage**: append-only segment files with sparse offset and time indexes, torn-write recovery
   after a crash, and a configurable fsync policy (every 1000 records or 5 seconds, whichever comes first).
 - **Retention**: segments older than 7 days are deleted in the background.
-- **Observability**: a Prometheus `/metrics` endpoint and a pre-provisioned Grafana dashboard.
-- **Packaging**: a multi-stage Docker image and a Compose file that starts the broker, Prometheus and
-  Grafana together.
+- **No third-party dependencies**: the broker is built on Go's standard library alone.
+- **Packaging**: a multi-stage Docker image and a small Compose file.
 
-About 5,400 lines of Go and 6,700 lines of tests (260+ test functions). CI runs build, vet and the full test
+About 5,600 lines of Go and 7,400 lines of tests (280+ test functions). CI runs build, vet and the full test
 suite under the race detector on every push.
 
 ### Supported APIs
@@ -55,11 +54,11 @@ Each API supports exactly one version, chosen on purpose: low versions keep clie
 
 ## Quickstart
 
-You need Docker (with Compose v2) to run the whole stack, plus an extracted
+You need Docker (with Compose v2) to run the broker, plus an extracted
 [Apache Kafka 3.9 download](https://archive.apache.org/dist/kafka/3.9.1/) and Java 17 or newer to use the
 official command-line tools.
 
-**1. Start the broker, Prometheus and Grafana**
+**1. Start the broker**
 
 ```bash
 git clone https://github.com/AfzalRaja001/kafka-go.git
@@ -67,11 +66,10 @@ cd kafka-go
 docker compose -f deploy/docker-compose.yml up -d --build
 ```
 
-The first start is slow: Docker pulls its base images, builds the broker, and Grafana initialises its
-database, which took about 8 minutes in total on the test laptop. Later starts after `docker compose stop`
-are quick. The broker listens on `localhost:9092`, and its raw metrics are on `localhost:9102` (port 9101
-when you run the broker natively, which is the port the Prometheus config also checks for a native broker).
-Prefer to skip Docker? `go run ./cmd/broker` starts just the broker (Go 1.26 or newer).
+The first start is slow because Docker pulls the base images and builds the broker; later starts are quick.
+The broker listens on `localhost:9092`. To stop it: `docker compose -f deploy/docker-compose.yml down` (add
+`-v` to also delete its data volume). Prefer to skip Docker? `go run ./cmd/broker` does the same (Go 1.26 or
+newer).
 
 **2. Create a topic, produce and consume with the official Kafka tools**
 
@@ -95,12 +93,6 @@ Two details matter:
   newer CreateTopics version than this broker supports.
 - `enable.idempotence=false` is required for the producer. Kafka 3.x clients turn idempotence on by default,
   which calls `InitProducerId`, an API this broker does not implement.
-
-**3. Look at the dashboard**
-
-Open <http://localhost:3000>. The "kafka-go broker" dashboard is already provisioned, with no login and no
-manual setup. Prometheus is at <http://localhost:9090>. To stop everything: `docker compose -f
-deploy/docker-compose.yml down` (add `-v` to also delete the broker's data volume).
 
 ### Compatibility with the official tools
 
@@ -126,8 +118,6 @@ flowchart TD
     Clients["Kafka clients and tools"] -->|"TCP :9092"| Framing["Framing<br/>4-byte length prefix, 100 MB cap"]
     Framing --> Dispatch["dispatch<br/>routes by api_key, recovers panics"]
     Dispatch --> Handlers["Protocol handlers<br/>14 APIs"]
-    Dispatch --> Metrics["Metrics recorder"]
-    Metrics --> Prom["/metrics :9101"]
     Handlers --> Coord["Group coordinator<br/>rebalance state machine"]
     Handlers --> Offsets["Offset store"]
     Handlers --> Log["storage.Log interface"]
@@ -149,7 +139,6 @@ The code is split along one deliberately narrow seam, the `storage.Log` interfac
   in-memory fake in handler tests.
 - **`internal/group`** is the consumer group coordinator, with zero dependencies on the rest of the project.
 - **`internal/offsets`** persists committed offsets into a real internal topic.
-- **`internal/metrics`** is the Prometheus recorder.
 
 The most important design decision: **record batches are stored verbatim.** The broker parses only the fixed
 61-byte batch header, to read the record count and to rewrite the base offset and recompute the CRC. It never
@@ -178,28 +167,6 @@ offset, with a sparse `.index` (offset to byte position) and a `.timeindex` (tim
   one. A fetch below the earliest remaining offset returns `OFFSET_OUT_OF_RANGE`.
 - **Compaction**: the internal `__consumer_offsets` topic is compacted to one record per key so it does not
   grow forever. This is deliberately not general per-topic log compaction.
-
-## Observability
-
-The broker serves Prometheus metrics at `/metrics` on port 9101 (published on host port 9102 by the Compose
-stack):
-
-| Metric | Meaning |
-|---|---|
-| `kafkago_requests_total` | Requests by API and outcome |
-| `kafkago_request_duration_seconds` | Latency histogram by API |
-| `kafkago_request_bytes_total` | Bytes in and out |
-| `kafkago_partition_bytes` | On-disk size per topic partition |
-| `kafkago_consumer_group_lag` | How far each group's committed offset trails the log end |
-
-The Compose stack provisions Prometheus and a six-panel Grafana dashboard from files in
-[deploy/](deploy/), so there is nothing to import by hand.
-
-![The kafka-go Grafana dashboard under load](docs/assets/grafana.png)
-
-The dashboard above was captured while the official `kafka-producer-perf-test.sh` and three consumer groups
-(two of them deliberately lagging) ran against the Docker broker. The error-rate panel reads "No data"
-because no request failed.
 
 ## Benchmarks
 
@@ -252,6 +219,8 @@ tells clients where to reconnect, so on a server it must advertise an address cl
 | `KAFKA_MAX_PARTITIONS` | `0` (no limit) | Most partitions allowed across all topics together; `CreateTopics` beyond it fails with `INVALID_PARTITIONS` |
 | `KAFKA_RETENTION_MAX_BYTES` | `0` (no limit) | Size cap per partition in bytes; the oldest segments are deleted when a partition is over it |
 
+The Compose file passes `KAFKA_ADVERTISED_HOST` and the two limits through from your shell.
+
 The last two exist for a broker that strangers can reach, since there is no authentication: they bound how much
 disk and how many file handles a client can use. A partition can overshoot its size cap between retention
 sweeps (every 5 minutes), and the segment being written is never deleted.
@@ -262,15 +231,14 @@ Everything else (listen ports, data directory, segment size, retention age, fsyn
 
 ## Known limitations
 
-This is an honest list of what does not work yet. Items marked with a bug number are tracked in
-[docs/plan.md](docs/plan.md) under "Found by the 2026-10-13 evaluation".
+This is an honest list of what does not work yet.
 
 - **Single node, no replication.** One broker, one copy of the data.
 - **No authentication or encryption.** There is no SASL and no TLS, so do not expose the broker to untrusted
   clients.
-- **Record batches are only checked at the header** (bug 8): a corrupted payload is accepted, and a request
+- **Record batches are only checked at the header**: a corrupted payload is accepted, and a request
   carrying several batches is not handled correctly.
-- **Fetch has two rough edges** (bugs 9 to 11): a record larger than the consumer's per-partition fetch size
+- **Fetch has three rough edges**: a record larger than the consumer's per-partition fetch size
   is never delivered, fetching past the end of the log waits and then reports success, and one idle partition
   delays data on others by up to the full fetch wait.
 - **No idempotent or transactional producers**, so `InitProducerId` is missing, and the `acks` setting is read
@@ -293,13 +261,6 @@ This is an honest list of what does not work yet. Items marked with a bug number
   change rewrites everything while holding the registry lock, and an append-only log of changes would scale
   better. Replication will also need real cluster metadata, which is a different problem from this file.
 
-## Deploying it yourself
-
-[docs/deployment.md](docs/deployment.md) is a step-by-step runbook for putting the broker on a free Oracle Cloud
-VM with a public address: account and VM setup, firewall, the two scripts in [scripts/](scripts/), and how to
-check it from outside. The production Compose file ([deploy/prod/](deploy/prod/)) publishes only the Kafka port;
-metrics, Prometheus and Grafana stay on the VM's loopback and are reached through an SSH tunnel.
-
 ## Future work
 
 Deliberately out of scope for now: transactions and exactly-once semantics, tiered storage, general per-topic
@@ -317,10 +278,7 @@ internal/broker   TCP listener, framing, dispatch
 internal/storage  segments, indexes, partitions, DiskLog, retention
 internal/group    consumer group coordinator
 internal/offsets  committed offsets stored in __consumer_offsets
-internal/metrics  Prometheus recorder
-deploy/           Dockerfile, local Compose stack, production Compose stack (deploy/prod), Prometheus and Grafana config
-scripts/          VM setup and redeploy scripts
-docs/             build plan, decision log, issue log, deployment runbook, working conventions
+deploy/           Dockerfile and Compose file
 ```
 
 ## Development
@@ -331,7 +289,4 @@ go vet ./...
 go test -race -count=1 ./...
 ```
 
-`-race` needs a C toolchain (cgo). The reasoning behind the major choices is in
-[docs/decisions.md](docs/decisions.md), bugs found and fixed along the way are in
-[docs/issues.md](docs/issues.md), and the full status and remaining work are in
-[docs/plan.md](docs/plan.md).
+`-race` needs a C toolchain (cgo).

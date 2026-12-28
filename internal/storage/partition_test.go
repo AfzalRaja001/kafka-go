@@ -3,6 +3,7 @@ package storage
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -111,6 +112,29 @@ func TestPartition_CompactReplacesRecordsRenumberedFromZero(t *testing.T) {
 	}
 }
 
+// logBytesOnDisk adds up the real sizes of the .log files in a partition's
+// directory, so a test checks what is on disk rather than what the code
+// believes is there.
+func logBytesOnDisk(t *testing.T, dir string) int64 {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(dir, "*.log"))
+	if err != nil {
+		t.Fatalf("list segments: %v", err)
+	}
+	if len(files) == 0 {
+		t.Fatalf("no .log files in %s", dir)
+	}
+	var total int64
+	for _, f := range files {
+		info, err := os.Stat(f)
+		if err != nil {
+			t.Fatalf("stat segment: %v", err)
+		}
+		total += info.Size()
+	}
+	return total
+}
+
 // TestPartition_CompactActuallyReclaimsDiskSpace is the whole point of this
 // feature: old segment files must be gone from disk afterward, not just
 // unreferenced in memory.
@@ -127,7 +151,7 @@ func TestPartition_CompactActuallyReclaimsDiskSpace(t *testing.T) {
 		t.Fatalf("test setup: expected multiple segments before compaction, got %d", len(p.segments))
 	}
 
-	before := p.Size()
+	before := logBytesOnDisk(t, p.dir)
 
 	staleBases := make([]int64, len(p.segments))
 	for i, sg := range p.segments {
@@ -138,9 +162,9 @@ func TestPartition_CompactActuallyReclaimsDiskSpace(t *testing.T) {
 		t.Fatalf("Compact: %v", err)
 	}
 
-	after := p.Size()
+	after := logBytesOnDisk(t, p.dir)
 	if after >= before {
-		t.Errorf("Size after Compact = %d, want less than before (%d)", after, before)
+		t.Errorf("bytes on disk after Compact = %d, want less than before (%d)", after, before)
 	}
 
 	for _, base := range staleBases {
@@ -311,7 +335,7 @@ func TestPartition_ApplyRetention_DeletesOldestSegmentsBySize(t *testing.T) {
 	for i := 0; i < 20; i++ {
 		p.Append([]byte(fmt.Sprintf("record-%d", i)), 1, 1000)
 	}
-	totalBefore := p.Size()
+	totalBefore := logBytesOnDisk(t, p.dir)
 	if len(p.segments) < 3 {
 		t.Fatalf("test setup: expected at least 3 segments, got %d", len(p.segments))
 	}
@@ -324,8 +348,8 @@ func TestPartition_ApplyRetention_DeletesOldestSegmentsBySize(t *testing.T) {
 		t.Fatalf("ApplyRetention: %v", err)
 	}
 
-	if p.Size() > totalBefore {
-		t.Errorf("Size after ApplyRetention = %d, want <= starting size %d", p.Size(), totalBefore)
+	if after := logBytesOnDisk(t, p.dir); after >= totalBefore {
+		t.Errorf("bytes on disk after ApplyRetention = %d, want less than before (%d)", after, totalBefore)
 	}
 	if p.EarliestOffset() == 0 {
 		t.Error("EarliestOffset still 0, want at least one oldest segment deleted by the size budget")
@@ -719,11 +743,10 @@ func TestPartition_ReopenAcrossMultipleSegments(t *testing.T) {
 	}
 }
 
-// TestPartition_MultiSegmentCrashRecovery is the test phase1-kickoff-plan.md
-// section 3 Track B step 4 calls for: write across several segments, kill
-// the process mid-write on the active segment, restart, confirm recovery
-// truncates cleanly and everything - across every segment, not just one -
-// is still correct.
+// TestPartition_MultiSegmentCrashRecovery writes across several segments,
+// simulates a kill mid-write on the active segment, restarts, and confirms
+// recovery truncates cleanly and everything - across every segment, not just
+// one - is still correct.
 func TestPartition_MultiSegmentCrashRecovery(t *testing.T) {
 	dir := t.TempDir()
 

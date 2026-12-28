@@ -30,8 +30,8 @@ func OpenIndex(path string) (*Index, error) {
 	return &Index{file: file, size: info.Size()}, nil
 }
 
-// position is int32, not int64: segments are capped around 1GB by design
-// (kafka-from-scratch.md Part 3), and int32 covers positions up to ~2.1GB.
+// position is int32, not int64: segments are capped around 1GB by design,
+// and int32 covers positions up to ~2.1GB.
 // This would silently break if segment sizes were ever configured larger.
 func (idx *Index) Append(relativeOffset int32, position int32) error {
 	entry := make([]byte, indexEntrySize)

@@ -313,9 +313,8 @@ func TestNotEnoughData(t *testing.T) {
 	}
 }
 
-// TestDecodeRequestHeader decodes the actual Kafka request header shape
-// (kafka-from-scratch.md Part 5): api_key, api_version, correlation_id,
-// client_id - the first real piece of Phase 1.
+// TestDecodeRequestHeader decodes the actual Kafka request header shape:
+// api_key, api_version, correlation_id, client_id.
 func TestDecodeRequestHeader(t *testing.T) {
 	enc := NewEncoder()
 	enc.Int16(18)             // api_key: ApiVersions

@@ -60,8 +60,8 @@ func ParseRecordBatchHeader(buf []byte) (RecordBatchHeader, error) {
 
 // RewriteRecordBatch returns a copy of buf with baseOffset rewritten to
 // newBaseOffset and the CRC recomputed to match - never mutates buf itself,
-// since it may be a subslice of a larger decoder buffer (Lesson 5's
-// aliasing rule, same reasoning as Decoder.Bytes). The CRC covers
+// since it may be a subslice of a larger decoder buffer (the same
+// reasoning as Decoder.Bytes). The CRC covers
 // everything from byte 21 (right after the CRC field itself) onward -
 // not the whole batch, and not from baseOffset - getting this range wrong
 // is the single most common record batch bug.

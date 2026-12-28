@@ -44,8 +44,7 @@ func TestDecodeCreateTopicsRequest(t *testing.T) {
 // TestDecodeCreateTopicsRequest_DiscardsAssignmentsAndConfigs proves the
 // decoder correctly consumes non-empty assignments/configs arrays rather
 // than assuming every client sends them empty - getting this wrong would
-// desync framing for whatever follows, exactly the class of bug the
-// project's own docs/issues.md warns about for encoding mistakes.
+// desync framing for whatever follows.
 func TestDecodeCreateTopicsRequest_DiscardsAssignmentsAndConfigs(t *testing.T) {
 	enc := NewEncoder()
 	enc.Int32(1) // topic count
